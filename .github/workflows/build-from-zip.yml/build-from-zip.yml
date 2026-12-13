@@ -1,0 +1,56 @@
+
+name: Build OnePlus 15 AppFPS
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Find and extract project
+        run: |
+          ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+          test -n "$ZIP"
+          mkdir source
+          unzip -q "$ZIP" -d source
+          PROJECT=$(find source -name settings.gradle.kts -printf '%h\n' | head -n 1)
+          test -n "$PROJECT"
+          echo "PROJECT=$PROJECT" >> "$GITHUB_ENV"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build APK
+        run: gradle -p "$PROJECT" --no-daemon assembleDebug
+
+      - name: Package APK and KernelSU ZIP
+        run: |
+          mkdir -p output/module
+          cp "$PROJECT/app/build/outputs/apk/debug/app-debug.apk" output/OnePlus15_AppFPS.apk
+          cp -r "$PROJECT/module-template/." output/module/
+          cp output/OnePlus15_AppFPS.apk output/module/apk/AppFPS.apk
+          cd output/module
+          zip -qr ../OnePlus15_AppFPS_KernelSU.zip .
+          
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: OnePlus15-AppFPS
+          path: |
+            output/OnePlus15_AppFPS.apk
+            output/OnePlus15_AppFPS_KernelSU.zip
